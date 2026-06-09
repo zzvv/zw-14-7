@@ -1,0 +1,24 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+  safelist: [
+    'bg-blue-600', 'hover:bg-blue-700',
+    'bg-red-600', 'hover:bg-red-700',
+    'bg-green-600', 'hover:bg-green-700',
+    'bg-yellow-600', 'hover:bg-yellow-700',
+    'bg-gray-600', 'hover:bg-gray-700',
+    'bg-purple-600', 'hover:bg-purple-700',
+  ],
+  theme: {
+    extend: {
+      colors: {
+        primary: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 900: '#1e3a8a' },
+        danger: { 50: '#fef2f2', 100: '#fee2e2', 500: '#ef4444', 600: '#dc2626', 700: '#b91c1c' },
+        warning: { 50: '#fffbeb', 100: '#fef3c7', 500: '#f59e0b', 600: '#d97706', 700: '#b45309' },
+        success: { 50: '#f0fdf4', 100: '#dcfce7', 500: '#22c55e', 600: '#16a34a', 700: '#15803d' },
+        purple: { 50: '#faf5ff', 100: '#f3e8ff', 500: '#a855f7', 600: '#9333ea', 700: '#7e22ce' }
+      }
+    },
+  },
+  plugins: [],
+}
