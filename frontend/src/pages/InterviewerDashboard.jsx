@@ -77,8 +77,10 @@ function ScoreStars({ score }) {
   )
 }
 
-function CandidateModal({ candidate, position, onClose }) {
-  if (!candidate && !position) return null
+function CandidateModal({ candidate, position, interview, onClose }) {
+  if (!interview) return null
+
+  const hasData = candidate || position
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -94,6 +96,14 @@ function CandidateModal({ candidate, position, onClose }) {
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {!hasData && (
+            <div className="py-12 text-center">
+              <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 mb-4">
+                <User className="h-8 w-8 text-gray-400" />
+              </div>
+              <p className="text-sm text-gray-500">暂无简历和职位信息</p>
+            </div>
+          )}
           {candidate && (
             <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-5">
               <div className="flex items-center gap-2 mb-4">
@@ -336,7 +346,11 @@ export default function InterviewerDashboard() {
   }, [fetchData])
 
   const handleViewDetail = (interview) => {
-    setModalData({ candidate: interview.candidate, position: interview.position })
+    setModalData({
+      candidate: interview.candidate,
+      position: interview.position,
+      interview: interview
+    })
   }
 
   const handleStartEvaluate = (interviewId) => {
@@ -543,6 +557,7 @@ export default function InterviewerDashboard() {
       <CandidateModal
         candidate={modalData?.candidate}
         position={modalData?.position}
+        interview={modalData?.interview}
         onClose={() => setModalData(null)}
       />
     </div>

@@ -119,22 +119,15 @@ export default function InterviewerEvaluationForm() {
   const loadInterview = async () => {
     setLoading(true)
     try {
-      const res = await axios.get(`${API_BASE}/interviews/${id}`)
+      const res = await axios.get(`${API_BASE}/interviewers/${interviewer._id}/interview-detail/${id}`)
+      if (!res.data.success) {
+        setError(res.data.message || '加载面试信息失败')
+        return
+      }
       const iv = res.data.data
       setInterview(iv)
-
-      if (iv.candidateId) {
-        try {
-          const cRes = await axios.get(`${API_BASE}/candidates/${iv.candidateId}`)
-          setCandidate(cRes.data.data)
-        } catch (e) { /* ignore */ }
-      }
-      if (iv.positionId) {
-        try {
-          const pRes = await axios.get(`${API_BASE}/positions/${iv.positionId}`)
-          setPosition(pRes.data.data)
-        } catch (e) { /* ignore */ }
-      }
+      setCandidate(iv.candidate || null)
+      setPosition(iv.position || null)
 
       if (iv.dimensions && iv.dimensions.length > 0) {
         setDimensions(iv.dimensions.map(d => ({ ...d })))
@@ -143,7 +136,8 @@ export default function InterviewerEvaluationForm() {
       if (iv.recommendation) setRecommendation(iv.recommendation)
     } catch (err) {
       console.error(err)
-      setError('加载面试信息失败')
+      const msg = err.response?.data?.message || '加载面试信息失败'
+      setError(msg)
     } finally {
       setLoading(false)
     }
@@ -226,7 +220,7 @@ export default function InterviewerEvaluationForm() {
 
     setSaving(true)
     try {
-      const res = await axios.post(`${API_BASE}/interviews/${id}/submit-evaluation`, {
+      const res = await axios.post(`${API_BASE}/interviewers/${interviewer._id}/submit-evaluation/${id}`, {
         dimensions,
         overallEvaluation: overallEvaluation.trim(),
         recommendation
