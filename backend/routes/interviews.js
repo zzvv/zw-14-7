@@ -1,6 +1,27 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const Interview = require('../models/Interview');
+const Interviewer = require('../models/Interviewer');
+
+async function enrichInterviewers(list) {
+  for (const iv of list) {
+    if (Array.isArray(iv.interviewers)) {
+      for (const i of iv.interviewers) {
+        if (i.interviewerId && !i.name) {
+          try {
+            const interviewer = await Interviewer.findById(i.interviewerId);
+            if (interviewer) {
+              i.name = interviewer.name;
+              i.email = interviewer.email;
+            }
+          } catch (e) { /* ignore */ }
+        }
+      }
+    }
+  }
+  return list;
+}
 
 router.get('/', async (req, res) => {
   try {
@@ -15,7 +36,8 @@ router.get('/', async (req, res) => {
         { interviewNo: { $regex: keyword, $options: 'i' } }
       ];
     }
-    const list = await Interview.find(filter).sort({ scheduledAt: -1 });
+    let list = await Interview.find(filter).sort({ scheduledAt: -1 });
+    list = await enrichInterviewers(list);
     res.json({ success: true, data: list });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -26,7 +48,8 @@ router.get('/:id', async (req, res) => {
   try {
     const doc = await Interview.findById(req.params.id);
     if (!doc) return res.status(404).json({ success: false, message: '面试不存在' });
-    res.json({ success: true, data: doc });
+    const list = await enrichInterviewers([doc]);
+    res.json({ success: true, data: list[0] });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -34,7 +57,25 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', async (req, res) => {
   try {
-    const doc = new Interview(req.body);
+    const body = { ...req.body };
+    if (Array.isArray(body.interviewers)) {
+      body.interviewers = await Promise.all(body.interviewers.map(async (i) => {
+        const result = { name: i.name, email: i.email };
+        if (i.interviewerId) {
+          try {
+            const oid = new mongoose.Types.ObjectId(i.interviewerId);
+            result.interviewerId = oid;
+            const interviewer = await Interviewer.findById(oid);
+            if (interviewer) {
+              result.name = result.name || interviewer.name;
+              result.email = result.email || interviewer.email;
+            }
+          } catch (e) { /* ignore */ }
+        }
+        return result;
+      }));
+    }
+    const doc = new Interview(body);
     doc.notified = true;
     await doc.save();
     res.status(201).json({ success: true, data: doc });
@@ -45,7 +86,25 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   try {
-    const doc = await Interview.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const body = { ...req.body };
+    if (Array.isArray(body.interviewers)) {
+      body.interviewers = await Promise.all(body.interviewers.map(async (i) => {
+        const result = { name: i.name, email: i.email };
+        if (i.interviewerId) {
+          try {
+            const oid = new mongoose.Types.ObjectId(i.interviewerId);
+            result.interviewerId = oid;
+            const interviewer = await Interviewer.findById(oid);
+            if (interviewer) {
+              result.name = result.name || interviewer.name;
+              result.email = result.email || interviewer.email;
+            }
+          } catch (e) { /* ignore */ }
+        }
+        return result;
+      }));
+    }
+    const doc = await Interview.findByIdAndUpdate(req.params.id, body, { new: true });
     if (!doc) return res.status(404).json({ success: false, message: '面试不存在' });
     res.json({ success: true, data: doc });
   } catch (err) {
@@ -55,7 +114,27 @@ router.put('/:id', async (req, res) => {
 
 router.post('/:id/submit-evaluation', async (req, res) => {
   try {
-    const { dimensions, overallEvaluation, recommendation } = req.body;
+    const { dimensions, overallEvaluation, recommendation, interviewerId } = req.body;
+
+    if (!interviewerId) {
+      return res.status(400).json({ success: false, message: '缺少面试官身份信息' });
+    }
+
+    const interview = await Interview.findById(req.params.id);
+    if (!interview) return res.status(404).json({ success: false, message: '面试不存在' });
+
+    let oid;
+    try {
+      oid = new mongoose.Types.ObjectId(interviewerId);
+    } catch (e) {
+      return res.status(400).json({ success: false, message: '面试官身份无效' });
+    }
+    const isMine = interview.interviewers && interview.interviewers.some(i =>
+      i.interviewerId && String(i.interviewerId) === String(oid)
+    );
+    if (!isMine) {
+      return res.status(403).json({ success: false, message: '你不是本场面试的负责人，无权提交评价' });
+    }
 
     if (!dimensions || !Array.isArray(dimensions) || dimensions.length === 0) {
       return res.status(400).json({ success: false, message: '请填写各维度评价' });
@@ -89,16 +168,15 @@ router.post('/:id/submit-evaluation', async (req, res) => {
 
     const roundedScore = Math.round(calculatedScore * 100) / 100;
 
-    const doc = await Interview.findByIdAndUpdate(req.params.id, {
-      dimensions,
-      overallScore: roundedScore,
-      overallEvaluation,
-      recommendation,
-      status: '已完成',
-      completedAt: new Date()
-    }, { new: true });
-    if (!doc) return res.status(404).json({ success: false, message: '面试不存在' });
-    res.json({ success: true, data: doc });
+    interview.dimensions = dimensions;
+    interview.overallScore = roundedScore;
+    interview.overallEvaluation = overallEvaluation;
+    interview.recommendation = recommendation;
+    interview.status = '已完成';
+    interview.completedAt = new Date();
+    await interview.save();
+
+    res.json({ success: true, data: interview });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

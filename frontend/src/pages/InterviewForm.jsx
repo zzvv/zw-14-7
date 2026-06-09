@@ -21,13 +21,13 @@ const typeOptions = [
 
 export default function InterviewForm() {
   const navigate = useNavigate()
-  const { positions, candidates, createInterview } = useRecruit()
+  const { positions, candidates, interviewers, createInterview } = useRecruit()
 
   const [form, setForm] = useState({
     candidateId: '',
     positionId: '',
     stage: '',
-    interviewers: [{ name: '', email: '' }],
+    interviewers: [{ interviewerId: '', name: '', email: '' }],
     scheduledAt: '',
     duration: '',
     location: '',
@@ -44,7 +44,20 @@ export default function InterviewForm() {
   const handleInterviewerChange = (idx, field, value) => {
     setForm((prev) => {
       const next = [...prev.interviewers]
-      next[idx] = { ...next[idx], [field]: value }
+      if (field === 'interviewerId') {
+        const selected = interviewers.find(i => i._id === value)
+        if (selected) {
+          next[idx] = {
+            interviewerId: selected._id,
+            name: selected.name,
+            email: selected.email
+          }
+        } else {
+          next[idx] = { ...next[idx], interviewerId: value }
+        }
+      } else {
+        next[idx] = { ...next[idx], [field]: value }
+      }
       return { ...prev, interviewers: next }
     })
   }
@@ -52,7 +65,7 @@ export default function InterviewForm() {
   const addInterviewer = () => {
     setForm((prev) => ({
       ...prev,
-      interviewers: [...prev.interviewers, { name: '', email: '' }],
+      interviewers: [...prev.interviewers, { interviewerId: '', name: '', email: '' }],
     }))
   }
 
@@ -74,7 +87,7 @@ export default function InterviewForm() {
       const payload = {
         ...form,
         duration: form.duration === '' ? null : Number(form.duration),
-        interviewers: form.interviewers.filter((i) => i.name || i.email),
+        interviewers: form.interviewers.filter((i) => i.interviewerId || i.name || i.email),
       }
       await createInterview(payload)
       navigate(-1)
@@ -247,28 +260,46 @@ export default function InterviewForm() {
           </div>
           <div className="space-y-2">
             {form.interviewers.map((interviewer, idx) => (
-              <div key={idx} className="flex items-center gap-2">
-                <input
-                  className={inputClass}
-                  placeholder="姓名"
-                  value={interviewer.name}
+              <div key={idx} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <select
+                  className={inputClass + ' flex-1'}
+                  value={interviewer.interviewerId}
                   onChange={(e) =>
-                    handleInterviewerChange(idx, 'name', e.target.value)
+                    handleInterviewerChange(idx, 'interviewerId', e.target.value)
                   }
-                />
-                <input
-                  className={inputClass}
-                  placeholder="邮箱"
-                  value={interviewer.email}
-                  onChange={(e) =>
-                    handleInterviewerChange(idx, 'email', e.target.value)
-                  }
-                />
+                >
+                  <option value="">选择面试官（优先）</option>
+                  {interviewers.map((iv) => (
+                    <option key={iv._id} value={iv._id}>
+                      {iv.name}（{iv.title || '面试官'}{iv.department ? ' - ' + iv.department : ''}）
+                    </option>
+                  ))}
+                </select>
+                {!interviewer.interviewerId && (
+                  <>
+                    <input
+                      className={inputClass + ' flex-1'}
+                      placeholder="或手动输入姓名"
+                      value={interviewer.name}
+                      onChange={(e) =>
+                        handleInterviewerChange(idx, 'name', e.target.value)
+                      }
+                    />
+                    <input
+                      className={inputClass + ' flex-1'}
+                      placeholder="或手动输入邮箱"
+                      value={interviewer.email}
+                      onChange={(e) =>
+                        handleInterviewerChange(idx, 'email', e.target.value)
+                      }
+                    />
+                  </>
+                )}
                 {form.interviewers.length > 1 && (
                   <button
                     type="button"
                     onClick={() => removeInterviewer(idx)}
-                    className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                    className="rounded p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600 self-stretch"
                   >
                     <X className="h-4 w-4" />
                   </button>

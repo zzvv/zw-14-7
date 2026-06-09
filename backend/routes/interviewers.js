@@ -1,17 +1,31 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const Interviewer = require('../models/Interviewer');
 const Interview = require('../models/Interview');
 const Candidate = require('../models/Candidate');
 const Position = require('../models/Position');
 
-function buildInterviewerFilter(interviewer) {
-  return {
-    $or: [
-      { 'interviewers.email': interviewer.email },
-      { 'interviewers.name': interviewer.name }
-    ]
-  };
+function parseObjectId(id) {
+  try {
+    return new mongoose.Types.ObjectId(id);
+  } catch (e) {
+    return null;
+  }
+}
+
+function buildInterviewerFilter(interviewerId) {
+  const oid = parseObjectId(interviewerId);
+  if (!oid) return { _id: null };
+  return { 'interviewers.interviewerId': oid };
+}
+
+function isInterviewerInList(interview, interviewerId) {
+  const oid = parseObjectId(interviewerId);
+  if (!oid || !interview.interviewers) return false;
+  return interview.interviewers.some(i =>
+    i.interviewerId && String(i.interviewerId) === String(oid)
+  );
 }
 
 async function enrichInterview(iv) {
@@ -58,6 +72,19 @@ router.get('/:id', async (req, res) => {
   }
 });
 
+router.get('/', async (req, res) => {
+  try {
+    const list = await Interviewer.find({ status: '在职' }).sort({ createdAt: -1 });
+    const data = list.map(doc => {
+      const { password: _, ...rest } = doc.toObject();
+      return rest;
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 router.get('/:interviewerId/today-interviews', async (req, res) => {
   try {
     const { interviewerId } = req.params;
@@ -70,7 +97,7 @@ router.get('/:interviewerId/today-interviews', async (req, res) => {
     endOfDay.setHours(23, 59, 59, 999);
 
     const filter = {
-      ...buildInterviewerFilter(interviewer),
+      ...buildInterviewerFilter(interviewerId),
       scheduledAt: { $gte: startOfDay, $lte: endOfDay },
       status: '待面试'
     };
@@ -91,7 +118,7 @@ router.get('/:interviewerId/pending-evaluations', async (req, res) => {
 
     const now = new Date();
     const all = await Interview.find({
-      ...buildInterviewerFilter(interviewer),
+      ...buildInterviewerFilter(interviewerId),
       scheduledAt: { $lt: now }
     }).sort({ scheduledAt: -1 });
 
@@ -114,7 +141,7 @@ router.get('/:interviewerId/completed', async (req, res) => {
     if (!interviewer) return res.status(404).json({ success: false, message: '面试官不存在' });
 
     const list = await Interview.find({
-      ...buildInterviewerFilter(interviewer),
+      ...buildInterviewerFilter(interviewerId),
       status: '已完成'
     }).sort({ completedAt: -1 });
 
@@ -131,7 +158,7 @@ router.get('/:interviewerId/stats', async (req, res) => {
     const interviewer = await Interviewer.findById(interviewerId);
     if (!interviewer) return res.status(404).json({ success: false, message: '面试官不存在' });
 
-    const filter = buildInterviewerFilter(interviewer);
+    const filter = buildInterviewerFilter(interviewerId);
     const totalCount = await Interview.countDocuments(filter);
 
     const startOfDay = new Date();
@@ -178,10 +205,7 @@ router.get('/:interviewerId/interview-detail/:interviewId', async (req, res) => 
     const interview = await Interview.findById(interviewId);
     if (!interview) return res.status(404).json({ success: false, message: '面试不存在' });
 
-    const isMine = interview.interviewers && interview.interviewers.some(i =>
-      i.email === interviewer.email || i.name === interviewer.name
-    );
-    if (!isMine) {
+    if (!isInterviewerInList(interview, interviewerId)) {
       return res.status(403).json({ success: false, message: '无权限查看此面试' });
     }
 
@@ -203,10 +227,7 @@ router.post('/:interviewerId/submit-evaluation/:interviewId', async (req, res) =
     const interview = await Interview.findById(interviewId);
     if (!interview) return res.status(404).json({ success: false, message: '面试不存在' });
 
-    const isMine = interview.interviewers && interview.interviewers.some(i =>
-      i.email === interviewer.email || i.name === interviewer.name
-    );
-    if (!isMine) {
+    if (!isInterviewerInList(interview, interviewerId)) {
       return res.status(403).json({ success: false, message: '你不是本场面试的负责人，无权提交评价' });
     }
 
@@ -274,6 +295,44 @@ router.post('/seed', async (req, res) => {
     res.status(201).json({ success: true, data: doc });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+router.get('/:interviewerId/seed-interview', async (req, res) => {
+  try {
+    const { interviewerId } = req.params;
+    const interviewer = await Interviewer.findById(interviewerId);
+    if (!interviewer) return res.status(404).json({ success: false, message: '面试官不存在' });
+
+    const candidates = await Candidate.find({}).limit(1);
+    const positions = await Position.find({}).limit(1);
+    if (!candidates.length || !positions.length) {
+      return res.status(400).json({ success: false, message: '请先创建候选人和职位' });
+    }
+
+    const now = new Date();
+    const iv = new Interview({
+      interviewNo: 'IV' + Date.now(),
+      candidateId: candidates[0]._id,
+      candidateName: candidates[0].name,
+      positionId: positions[0]._id,
+      positionName: positions[0].name,
+      stage: '初试',
+      interviewers: [{
+        interviewerId: interviewer._id,
+        name: interviewer.name,
+        email: interviewer.email
+      }],
+      scheduledAt: now,
+      duration: 60,
+      type: '现场',
+      status: '待面试'
+    });
+    await iv.save();
+
+    res.json({ success: true, data: iv });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
   }
 });
 

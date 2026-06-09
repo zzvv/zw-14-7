@@ -13,7 +13,11 @@ const interviewSchema = new mongoose.Schema({
   positionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Position', required: true },
   positionName: { type: String },
   stage: { type: String, required: true },
-  interviewers: [{ name: String, email: String }],
+  interviewers: [{
+    interviewerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Interviewer' },
+    name: String,
+    email: String
+  }],
   scheduledAt: { type: Date, required: true },
   duration: { type: Number, default: 60 },
   location: { type: String },

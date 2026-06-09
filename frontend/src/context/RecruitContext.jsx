@@ -9,6 +9,7 @@ export const RecruitProvider = ({ children }) => {
   const [candidates, setCandidates] = useState([])
   const [interviews, setInterviews] = useState([])
   const [talents, setTalents] = useState([])
+  const [interviewers, setInterviewers] = useState([])
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -63,6 +64,13 @@ export const RecruitProvider = ({ children }) => {
     } catch (err) { console.error(err) }
   }, [])
 
+  const fetchInterviewers = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/interviewers`)
+      setInterviewers(res.data.data || [])
+    } catch (err) { console.error(err) }
+  }, [])
+
   const createPosition = async (data) => {
     const res = await axios.post(`${API_BASE}/positions`, data)
     await fetchPositions()
@@ -107,12 +115,13 @@ export const RecruitProvider = ({ children }) => {
     fetchInterviews()
     fetchTalents()
     fetchStats()
-  }, [fetchPositions, fetchCandidates, fetchInterviews, fetchTalents, fetchStats])
+    fetchInterviewers()
+  }, [fetchPositions, fetchCandidates, fetchInterviews, fetchTalents, fetchStats, fetchInterviewers])
 
   return (
     <RecruitContext.Provider value={{
-      positions, candidates, interviews, talents, stats, loading,
-      fetchPositions, fetchCandidates, fetchInterviews, fetchTalents, fetchStats,
+      positions, candidates, interviews, talents, interviewers, stats, loading,
+      fetchPositions, fetchCandidates, fetchInterviews, fetchTalents, fetchStats, fetchInterviewers,
       createPosition, createCandidate, advanceCandidate, rollbackCandidate, rejectCandidate,
       createInterview, submitEvaluation
     }}>
