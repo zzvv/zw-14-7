@@ -7,6 +7,7 @@ const candidateRoutes = require('./routes/candidates');
 const interviewRoutes = require('./routes/interviews');
 const dashboardRoutes = require('./routes/dashboard');
 const talentPoolRoutes = require('./routes/talentPool');
+const interviewerRoutes = require('./routes/interviewers');
 
 dotenv.config();
 connectDB();
@@ -22,6 +23,7 @@ app.use('/api/candidates', candidateRoutes);
 app.use('/api/interviews', interviewRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/talent-pool', talentPoolRoutes);
+app.use('/api/interviewers', interviewerRoutes);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

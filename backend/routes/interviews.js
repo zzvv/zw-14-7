@@ -55,10 +55,43 @@ router.put('/:id', async (req, res) => {
 
 router.post('/:id/submit-evaluation', async (req, res) => {
   try {
-    const { dimensions, overallScore, overallEvaluation, recommendation } = req.body;
+    const { dimensions, overallEvaluation, recommendation } = req.body;
+
+    if (!dimensions || !Array.isArray(dimensions) || dimensions.length === 0) {
+      return res.status(400).json({ success: false, message: '请填写各维度评价' });
+    }
+
+    const totalWeight = dimensions.reduce((sum, d) => sum + (Number(d.weight) || 0), 0);
+    if (Math.abs(totalWeight - 1) > 0.001) {
+      return res.status(400).json({
+        success: false,
+        message: `各维度权重之和必须等于1，当前为${totalWeight.toFixed(2)}`
+      });
+    }
+
+    for (const d of dimensions) {
+      if (!d.name || d.name.trim() === '') {
+        return res.status(400).json({ success: false, message: '所有维度必须填写名称' });
+      }
+      const score = Number(d.score);
+      if (isNaN(score) || score < 1 || score > 5) {
+        return res.status(400).json({ success: false, message: `维度「${d.name}」的分数必须在1-5之间` });
+      }
+      const weight = Number(d.weight);
+      if (isNaN(weight) || weight <= 0 || weight > 1) {
+        return res.status(400).json({ success: false, message: `维度「${d.name}」的权重必须在(0,1]之间` });
+      }
+    }
+
+    const calculatedScore = dimensions.reduce((sum, d) => {
+      return sum + (Number(d.score) || 0) * (Number(d.weight) || 0);
+    }, 0);
+
+    const roundedScore = Math.round(calculatedScore * 100) / 100;
+
     const doc = await Interview.findByIdAndUpdate(req.params.id, {
       dimensions,
-      overallScore,
+      overallScore: roundedScore,
       overallEvaluation,
       recommendation,
       status: '已完成',
